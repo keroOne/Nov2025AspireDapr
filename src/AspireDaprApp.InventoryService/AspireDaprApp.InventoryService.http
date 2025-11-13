@@ -1,0 +1,6 @@
+@AspireDaprApp.InventoryService_HostAddress = http://localhost:5268
+
+GET {{AspireDaprApp.InventoryService_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

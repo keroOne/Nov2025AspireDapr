@@ -1,0 +1,17 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.0.0">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UserSecretsId>67765fd9-825b-482a-b055-4830fc7f6e0b</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AspireDaprApp.OrderService\AspireDaprApp.OrderService.csproj" />
+    <ProjectReference Include="..\AspireDaprApp.InventoryService\AspireDaprApp.InventoryService.csproj" />
+    <ProjectReference Include="..\AspireDaprApp.Web\AspireDaprApp.Web.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,24 @@
+<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="">Aspire Dapr App</a>
+    </div>
+</div>
+
+<div class="nav-scrollable" onclick="toggleNavMenu()">
+    <nav class="flex-column">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> 商品一覧
+            </NavLink>
+        </div>
+    </nav>
+</div>
+
+@using Microsoft.AspNetCore.Components.Routing
+@code {
+    private void toggleNavMenu()
+    {
+        // JavaScriptで実装する場合はここに追加
+    }
+}
+

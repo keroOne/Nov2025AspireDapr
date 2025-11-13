@@ -1,0 +1,222 @@
+@page "/"
+@using AspireDaprApp.Web.Services
+@using Microsoft.AspNetCore.Components.Web
+@inject InventoryApiClient InventoryClient
+@inject OrderApiClient OrderClient
+@inject ILogger<Index> Logger
+
+<PageTitle>商品一覧</PageTitle>
+
+<div class="container mt-4">
+    <h1>商品一覧</h1>
+
+    @if (products == null)
+    {
+        <p>商品を読み込み中...</p>
+    }
+    else if (products.Count == 0)
+    {
+        <p>商品がありません。</p>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var product in products)
+            {
+                <div class="col-md-4 mb-4">
+                    <div class="card">
+                        <div class="card-body">
+                            <h5 class="card-title">@product.Name</h5>
+                            <p class="card-text">@product.Description</p>
+                            <p class="card-text">
+                                <strong>価格:</strong> ¥@product.Price.ToString("N0")<br />
+                                <strong>在庫:</strong> @product.Stock
+                            </p>
+                            <div class="input-group mb-3">
+                                <input type="number" class="form-control" 
+                                       value="@quantities.GetValueOrDefault(product.Id, 1)" 
+                                       @onchange="@((ChangeEventArgs e) => quantities[product.Id] = int.TryParse(e.Value?.ToString(), out var val) ? val : 1)"
+                                       min="1" max="@product.Stock" />
+                                <button class="btn btn-primary" @onclick="() => AddToCart(product.Id, quantities.GetValueOrDefault(product.Id, 1))">
+                                    カートに追加
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (cartItems.Count > 0)
+        {
+            <div class="mt-4">
+                <h2>カート</h2>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>商品名</th>
+                            <th>数量</th>
+                            <th>価格</th>
+                            <th>小計</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in cartItems)
+                        {
+                            <tr>
+                                <td>@item.ProductName</td>
+                                <td>@item.Quantity</td>
+                                <td>¥@item.Price.ToString("N0")</td>
+                                <td>¥@((item.Price * item.Quantity).ToString("N0"))</td>
+                                <td>
+                                    <button class="btn btn-sm btn-danger" @onclick="() => RemoveFromCart(item.ProductId)">
+                                        削除
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="3">合計</th>
+                            <th>¥@cartItems.Sum(i => i.Price * i.Quantity).ToString("N0")</th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
+                </table>
+                <button class="btn btn-success btn-lg" @onclick="PlaceOrder" disabled="@(cartItems.Count == 0 || isPlacingOrder)">
+                    @if (isPlacingOrder)
+                    {
+                        <span>注文中...</span>
+                    }
+                    else
+                    {
+                        <span>注文する</span>
+                    }
+                </button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <div class="alert alert-info mt-3">@message</div>
+        }
+    }
+</div>
+
+@code {
+    private List<Product>? products;
+    private Dictionary<string, int> quantities = new();
+    private List<CartItem> cartItems = new();
+    private bool isPlacingOrder = false;
+    private string message = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProducts();
+    }
+
+    private async Task LoadProducts()
+    {
+        products = await InventoryClient.GetProductsAsync();
+        
+        // 各商品の数量を初期化（デフォルト値1）
+        if (products != null)
+        {
+            foreach (var product in products)
+            {
+                if (!quantities.ContainsKey(product.Id))
+                {
+                    quantities[product.Id] = 1;
+                }
+            }
+        }
+        
+        StateHasChanged();
+    }
+
+    private void AddToCart(string productId, int quantity)
+    {
+        var product = products!.FirstOrDefault(p => p.Id == productId);
+        if (product == null || quantity <= 0 || quantity > product.Stock)
+            return;
+
+        var existingItem = cartItems.FirstOrDefault(i => i.ProductId == productId);
+        if (existingItem != null)
+        {
+            existingItem.Quantity += quantity;
+        }
+        else
+        {
+            cartItems.Add(new CartItem
+            {
+                ProductId = productId,
+                ProductName = product.Name,
+                Quantity = quantity,
+                Price = product.Price
+            });
+        }
+        StateHasChanged();
+    }
+
+    private void RemoveFromCart(string productId)
+    {
+        cartItems.RemoveAll(i => i.ProductId == productId);
+        StateHasChanged();
+    }
+
+    private async Task PlaceOrder()
+    {
+        if (cartItems.Count == 0)
+            return;
+
+        isPlacingOrder = true;
+        message = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var request = new CreateOrderRequest
+            {
+                Items = cartItems.Select(item => new OrderItemRequest
+                {
+                    ProductId = item.ProductId,
+                    Quantity = item.Quantity
+                }).ToList()
+            };
+
+            var order = await OrderClient.CreateOrderAsync(request);
+            if (order != null)
+            {
+                message = $"注文が完了しました！注文ID: {order.Id}";
+                cartItems.Clear();
+                quantities.Clear(); // 数量もクリア
+                await LoadProducts(); // 在庫を更新
+            }
+            else
+            {
+                message = "注文に失敗しました。ログを確認してください。";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error placing order");
+            message = "注文処理中にエラーが発生しました。";
+        }
+        finally
+        {
+            isPlacingOrder = false;
+            StateHasChanged();
+        }
+    }
+
+    private class CartItem
+    {
+        public string ProductId { get; set; } = string.Empty;
+        public string ProductName { get; set; } = string.Empty;
+        public int Quantity { get; set; }
+        public decimal Price { get; set; }
+    }
+}
+
