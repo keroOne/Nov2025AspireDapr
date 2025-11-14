@@ -16,35 +16,65 @@ public class OrderApiClient
 
     public async Task<Order?> CreateOrderAsync(CreateOrderRequest request)
     {
+        _logger.LogInformation("=== [OrderApiClient] CreateOrderAsync 開始 ===");
+        _logger.LogInformation("HttpClient BaseAddress: {BaseAddress}", _httpClient.BaseAddress);
+        
         try
         {
             var json = JsonSerializer.Serialize(request);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
+            _logger.LogInformation("リクエストJSON: {Json}", json);
             
-            // サービスディスカバリーを使用する場合、サービス名を指定
-            var response = await _httpClient.PostAsync("http://OrderService/api/orders", content);
+            var content = new StringContent(json, Encoding.UTF8, "application/json");
+            var url = "http://OrderService/api/orders";
+            _logger.LogInformation("送信先URL: {Url}", url);
+            _logger.LogInformation("Content-Type: application/json, Content-Length: {Length}", json.Length);
+            
+            _logger.LogInformation("HTTP POST リクエスト送信...");
+            var response = await _httpClient.PostAsync(url, content);
+            
+            _logger.LogInformation("HTTP レスポンス受信: StatusCode={StatusCode}, ReasonPhrase={ReasonPhrase}", 
+                response.StatusCode, response.ReasonPhrase);
             
             if (response.IsSuccessStatusCode)
             {
                 var responseContent = await response.Content.ReadAsStringAsync();
-                return JsonSerializer.Deserialize<Order>(responseContent, new JsonSerializerOptions
+                _logger.LogInformation("レスポンス内容: {Content}", responseContent);
+                
+                var order = JsonSerializer.Deserialize<Order>(responseContent, new JsonSerializerOptions
                 {
                     PropertyNameCaseInsensitive = true
                 });
+                
+                if (order != null)
+                {
+                    _logger.LogInformation("注文オブジェクトのデシリアライズ成功: OrderId={OrderId}", order.Id);
+                }
+                else
+                {
+                    _logger.LogWarning("注文オブジェクトのデシリアライズ結果が null");
+                }
+                
+                _logger.LogInformation("=== [OrderApiClient] CreateOrderAsync 成功 ===");
+                return order;
             }
             
             var errorContent = await response.Content.ReadAsStringAsync();
-            _logger.LogError("Failed to create order: {StatusCode}, Response: {Response}", response.StatusCode, errorContent);
+            _logger.LogError("HTTP エラー: StatusCode={StatusCode}, Response={Response}", 
+                response.StatusCode, errorContent);
+            _logger.LogInformation("=== [OrderApiClient] CreateOrderAsync 失敗 ===");
             return null;
         }
         catch (HttpRequestException ex)
         {
-            _logger.LogError(ex, "HTTP error creating order. URL: {Url}", _httpClient.BaseAddress);
+            _logger.LogError(ex, "HTTP リクエスト例外: URL={Url}, BaseAddress={BaseAddress}", 
+                "http://OrderService/api/orders", _httpClient.BaseAddress);
+            _logger.LogInformation("=== [OrderApiClient] CreateOrderAsync 例外終了 ===");
             return null;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error creating order");
+            _logger.LogError(ex, "[OrderApiClient] 予期しない例外");
+            _logger.LogInformation("=== [OrderApiClient] CreateOrderAsync 例外終了 ===");
             return null;
         }
     }

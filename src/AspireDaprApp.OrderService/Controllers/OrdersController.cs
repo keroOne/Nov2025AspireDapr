@@ -20,16 +20,44 @@ public class OrdersController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<Order>> CreateOrder([FromBody] CreateOrderRequest request)
     {
+        _logger.LogInformation("=== [OrdersController] CreateOrder 開始 ===");
+        
+        if (request == null)
+        {
+            _logger.LogWarning("リクエストが null です");
+            return BadRequest(new { error = "Request body is required" });
+        }
+        
+        _logger.LogInformation("リクエスト受信: {ItemCount} アイテム", request.Items?.Count ?? 0);
+        if (request.Items != null)
+        {
+            foreach (var item in request.Items)
+            {
+                _logger.LogInformation("  - 商品ID: {ProductId}, 数量: {Quantity}", item.ProductId, item.Quantity);
+            }
+        }
+        
         try
         {
+            _logger.LogInformation("OrderService.CreateOrderAsync を呼び出し...");
             var order = await _orderService.CreateOrderAsync(request);
-            _logger.LogInformation("Order created: {OrderId}", order.Id);
+            
+            if (order == null)
+            {
+                _logger.LogWarning("OrderService.CreateOrderAsync が null を返しました");
+                return StatusCode(500, new { error = "Failed to create order" });
+            }
+            
+            _logger.LogInformation("注文作成成功: OrderId={OrderId}, TotalAmount={TotalAmount}, Items={ItemCount}", 
+                order.Id, order.TotalAmount, order.Items?.Count ?? 0);
+            _logger.LogInformation("=== [OrdersController] CreateOrder 成功 ===");
             return Ok(order);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error creating order");
-            return StatusCode(500, new { error = "Failed to create order" });
+            _logger.LogError(ex, "[OrdersController] 注文作成中に例外発生");
+            _logger.LogInformation("=== [OrdersController] CreateOrder 例外終了 ===");
+            return StatusCode(500, new { error = "Failed to create order", details = ex.Message });
         }
     }
 

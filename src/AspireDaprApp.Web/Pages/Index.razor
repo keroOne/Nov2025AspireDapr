@@ -168,8 +168,14 @@
 
     private async Task PlaceOrder()
     {
+        Logger.LogInformation("=== [Index.razor] PlaceOrder 開始 ===");
+        Logger.LogInformation("カートアイテム数: {Count}", cartItems.Count);
+        
         if (cartItems.Count == 0)
+        {
+            Logger.LogWarning("カートが空のため、注文処理を中断");
             return;
+        }
 
         isPlacingOrder = true;
         message = string.Empty;
@@ -185,10 +191,22 @@
                     Quantity = item.Quantity
                 }).ToList()
             };
+            
+            Logger.LogInformation("注文リクエスト作成完了: {ItemCount} アイテム", request.Items.Count);
+            foreach (var item in request.Items)
+            {
+                Logger.LogInformation("  - 商品ID: {ProductId}, 数量: {Quantity}", item.ProductId, item.Quantity);
+            }
+            
+            var requestJson = System.Text.Json.JsonSerializer.Serialize(request);
+            Logger.LogInformation("リクエストJSON: {Json}", requestJson);
 
+            Logger.LogInformation("OrderClient.CreateOrderAsync を呼び出し...");
             var order = await OrderClient.CreateOrderAsync(request);
+            
             if (order != null)
             {
+                Logger.LogInformation("注文成功: OrderId={OrderId}, TotalAmount={TotalAmount}", order.Id, order.TotalAmount);
                 message = $"注文が完了しました！注文ID: {order.Id}";
                 cartItems.Clear();
                 quantities.Clear(); // 数量もクリア
@@ -196,18 +214,20 @@
             }
             else
             {
+                Logger.LogWarning("注文失敗: OrderClient.CreateOrderAsync が null を返しました");
                 message = "注文に失敗しました。ログを確認してください。";
             }
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Error placing order");
+            Logger.LogError(ex, "[Index.razor] PlaceOrder で例外発生");
             message = "注文処理中にエラーが発生しました。";
         }
         finally
         {
             isPlacingOrder = false;
             StateHasChanged();
+            Logger.LogInformation("=== [Index.razor] PlaceOrder 終了 ===");
         }
     }
 

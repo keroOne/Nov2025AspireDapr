@@ -19,9 +19,14 @@ public class OrderService
 
     public async Task<Order> CreateOrderAsync(CreateOrderRequest request)
     {
+        _logger.LogInformation("=== [OrderService] CreateOrderAsync 開始 ===");
+        _logger.LogInformation("リクエストアイテム数: {Count}", request.Items?.Count ?? 0);
+
+        var items = request.Items ?? new List<OrderItemRequest>();
+
         var order = new Order
         {
-            Items = request.Items.Select(item => new OrderItem
+            Items = items.Select(item => new OrderItem
             {
                 ProductId = item.ProductId,
                 Quantity = item.Quantity,
@@ -32,10 +37,22 @@ public class OrderService
         };
 
         order.TotalAmount = order.Items.Sum(item => item.Price * item.Quantity);
+        _logger.LogInformation("注文オブジェクト作成: OrderId={OrderId}, TotalAmount={TotalAmount}, Items={ItemCount}", 
+            order.Id, order.TotalAmount, order.Items.Count);
 
         // State Storeに保存
-        await _daprClient.SaveStateAsync(StateStoreName, $"order-{order.Id}", order);
-        _logger.LogInformation("Order saved to state store: {OrderId}", order.Id);
+        _logger.LogInformation("Dapr State Storeに保存開始: StoreName={StoreName}, Key={Key}", 
+            StateStoreName, $"order-{order.Id}");
+        try
+        {
+            await _daprClient.SaveStateAsync(StateStoreName, $"order-{order.Id}", order);
+            _logger.LogInformation("Dapr State Storeに保存成功: OrderId={OrderId}", order.Id);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Dapr State Storeへの保存に失敗: OrderId={OrderId}", order.Id);
+            throw;
+        }
 
         // Pub/Subでイベント発行
         var orderEvent = new OrderCreatedEvent
@@ -46,9 +63,20 @@ public class OrderService
             TotalAmount = order.TotalAmount
         };
 
-        await _daprClient.PublishEventAsync(PubSubName, TopicName, orderEvent);
-        _logger.LogInformation("Order event published: {OrderId}", order.Id);
+        _logger.LogInformation("Dapr Pub/Subでイベント発行開始: PubSubName={PubSubName}, Topic={Topic}, OrderId={OrderId}", 
+            PubSubName, TopicName, order.Id);
+        try
+        {
+            await _daprClient.PublishEventAsync(PubSubName, TopicName, orderEvent);
+            _logger.LogInformation("Dapr Pub/Subでイベント発行成功: OrderId={OrderId}", order.Id);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Dapr Pub/Subでのイベント発行に失敗: OrderId={OrderId}", order.Id);
+            // 注文は既に保存されているので、例外を再スローしない（ログのみ）
+        }
 
+        _logger.LogInformation("=== [OrderService] CreateOrderAsync 成功 ===");
         return order;
     }
 
